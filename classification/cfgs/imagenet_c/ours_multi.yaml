@@ -1,0 +1,47 @@
+CORRUPTION:
+  DATASET: imagenet_c
+  SEVERITY:
+    - 5
+  TYPE:
+    - gaussian_noise
+    - shot_noise
+    - impulse_noise
+    - defocus_blur
+    - glass_blur
+    - motion_blur
+    - zoom_blur
+    - snow
+    - frost
+    - fog
+    - brightness
+    - contrast
+    - elastic_transform
+    - pixelate
+    - jpeg_compression
+MULTI:
+  MODELS: ["ViT-B-16","facebook/dinov2-base" ]
+  FUSION_TYPE: "logits"
+  DESC: ""
+MODEL:
+  ADAPTATION: ours
+  USE_CLIP: True
+  WEIGHTS: openai
+OPTIM:
+  LR: 5e-4
+  METHOD: AdamW # AdamW 5e-4 Vit-B-16, 32
+  STEPS: 1
+  BETA: 0.9
+  WD: 0.01
+TEST:
+  BATCH_SIZE: 64 #64
+CLIP:
+  PRECISION: "fp32"
+  FREEZE_TEXT_ENCODER: False
+  PROMPT_MODE: "custom"
+  PROMPT_PATH: ""
+  PROMPT_TEMPLATE: ["a photo of a {}."]
+TPT:
+  N_CTX: 4
+  CTX_INIT: ""
+  CLASS_TOKEN_POS: "end"
+
