@@ -1,8 +1,16 @@
 <div align="center">
 
-## Bridging CLIP with DINO: Cross-Modal Information Maximization <br> for Online Test-Time Adaptation
+## $\texttt{Bridging CLIP with DINO}$: Cross-Modal Information Maximization <br> for Online Test-Time Adaptation
 
 
+[Taehoon Kim<sup>1</sup>](https://github.com/B1ueC1oud), [Wonjun Hwang<sup>1</sup>](https://scholar.google.com/citations?user=-I8AfBAAAAAJ&hl=ko), [Hyunsouk Cho<sup>2</sup>]()
+<br>
+<sup>1</sup> Korea University <sup>2</sup> Ajou University
+<br>
+NeurIPS 2026 
+
+✍🏻 [Paper]() 🔗 [Project]()
+</div>
 
 </div>
 
