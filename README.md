@@ -9,7 +9,7 @@
 <br>
 NeurIPS 2026 
 
-✍🏻 [Paper]() 🔗 [Project]()
+✍🏻 [Paper]() 🔗 [Project](https://b1uec1oud.github.io/CDIM/cdim_project.html)
 </div>
 
 </div>
