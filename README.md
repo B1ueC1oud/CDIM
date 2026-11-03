@@ -7,16 +7,26 @@
 <br>
 <sup>1</sup> Korea University <sup>2</sup> Ajou University
 <br>
-NeurIPS 2026 
+NeurIPS 2026
 
 ✍🏻 [Paper]() 🔗 [Project](https://b1uec1oud.github.io/CDIM/cdim_project.html)
-</div>
-
 </div>
 
 
 ## Abstract 
 Vision-language models such as CLIP enable zero-shot classification from arbitrary class names, but under test-time corruptions, their visual encoder projects distorted features onto incorrect textual anchors with high confidence: a phenomenon we term modality bias. Standard entropy minimization reinforces these overconfident errors, which creates a confirmation-bias loop and collapses the predicted label distribution. We propose an online test-time adaptation (TTA) method that breaks this loop at three levels. At the representation level, a frozen self-supervised backbone (e.g., DINOv2) is combined with CLIP through a cross-covariance logit ensemble. CLIP text prototypes are projected into the feature space of this text-free backbone, so the self-supervised branch classifies native image features and is less affected by the text bias of CLIP. At the optimization level, a gated test-time information-maximization objective pairs per-sample sharpening with batch-level diversity, while an adaptive gate excludes unreliable samples from the gradient. At the prediction level, an online logit adjustment corrects the residual class-distribution skew. CDIM outperforms the compared CLIP-based online TTA baselines on ImageNet-C, CIFAR10-C, and CIFAR100-C, and remains competitive in continual and mixed-domain TTA. Extensive analyses and ablation studies verify the contribution of each of its components. 
+
+## Method and code map
+
+| Paper | Code (`classification/methods/ours.py`) |
+|---|---|
+| Eq. (1)-(2), DINO-space text prototypes and DINO logits | `dino_logits` |
+| Eq. (3), logit ensemble | `OURS.forward_and_adapt` |
+| Eq. (4)-(5), adaptive confidence gate | `confidence_gate` |
+| Eq. (6), GT-IM objective | `OURS.forward_and_adapt` |
+| Eq. (8)-(9), online logit adjustment | `OnlineLogitAdjustment` |
+
+CLIP and the frozen DINOv2 are wrapped in `models/multi_model.py`. Only the affine parameters of the normalization layers of CLIP (image and text encoders) are updated.
 
 ## Prerequisites
 To use the repository, we provide a conda environment.
@@ -25,10 +35,11 @@ conda update conda
 conda env create -f environment.yml
 conda activate CDIM 
 ```
+Pretrained weights are downloaded automatically: OpenAI CLIP through [OpenCLIP](https://github.com/mlfoundations/open_clip) and DINOv2 (`facebook/dinov2-base`) through the Hugging Face Hub. All experiments in the paper were run on a single NVIDIA V100 GPU.
 
 ## Usage
 
-$\texttt{CDIM}$ is heavily built upon [TENT](https://github.com/mariodoebler/test-time-adaptation) and [BATCLIP](https://github.com/sarthaxxxxx/BATCLIP).
+$\texttt{CDIM}$ is heavily built upon [test-time-adaptation](https://github.com/mariodoebler/test-time-adaptation) and [BATCLIP](https://github.com/sarthaxxxxx/BATCLIP).
 <details open>
 <summary>Features</summary>
 
@@ -44,36 +55,74 @@ $\texttt{CDIM}$ is heavily built upon [TENT](https://github.com/mariodoebler/tes
 - **Settings**
   - `reset_each_shift` Reset the model state after the adaptation to a domain. We follow this setting.
 
-
 </details>
 
 ### Get Started
 Once you’ve obtained any missing datasets, update the root data directory in `conf.py` by setting `_C.DATA_DIR = "./data"`. If your individual dataset folders use names other than those defined in the complete_data_dir_path mapping (also in `conf.py`), simply edit that dictionary to match your directory names.
 
+Expected layout under `DATA_DIR`:
+```
+data/
+├── CIFAR-10-C/      # <corruption>.npy, labels.npy (downloaded automatically if missing)
+├── CIFAR-100-C/     # <corruption>.npy, labels.npy (downloaded automatically if missing)
+└── ImageNet-C/      # <corruption>/<severity>/<class folder>/*.JPEG
+```
 
 ### Run Experiments
-Example run, 
+CDIM uses `multi_test_time.py` (CLIP + DINOv2) with the `ours_multi.yaml` configs.
 ```bash
-python test_time.py --cfg cfgs/imagenet_c/ours.yaml MODEL.ARCH VIT-B-16 MODEL.WEIGHTS openai MODEL.USE_CLIP True SETTING reset_each_shift
+cd classification
+python multi_test_time.py --cfg cfgs/imagenet_c/ours_multi.yaml SETTING reset_each_shift
 ```
 or 
 ```bash
-sh test.sh #first you need to set test.sh
+GPU=0 sh test.sh   # CIFAR10-C, CIFAR100-C, ImageNet-C in sequence
 ```
 
-You can head over to the config files to change the parameters.
+Optimizer and batch size:
+
+| Benchmark | Optimizer | LR | Batch size |
+|---|---|---|---|
+| CIFAR10-C | AdamW | 1e-3 | 200 |
+| CIFAR100-C | Adam | 5e-4 | 200 |
+| ImageNet-C | AdamW | 5e-4 | 64 |
+
+
+### Baselines
+Single-backbone baselines (TENT, EATA, SAR, CoTTA, TPT, VTE, BATCLIP, and others) are run with `test_time.py` and the configs in `cfgs/`:
+```bash
+python test_time.py --cfg cfgs/cifar10_c/tent.yaml
+python test_time.py --cfg cfgs/cifar10_c/batclip.yaml
+```
+
+Logs are written to `output/` and per-domain error rates to `output_log/`.
+
+## Results
+
+Online TTA accuracy (%) with CLIP ViT-B/16 at severity 5, mean over 15 corruptions (paper, Table 1):
+
+| Method | ImageNet-C | CIFAR10-C | CIFAR100-C |
+|---|---|---|---|
+| Zero-shot CLIP | 24.5 | 61.2 | 35.8 |
+| TENT | 25.2 | 61.9 | 37.0 |
+| BATCLIP | 30.1 | 73.8 | 42.2 |
+| SubTTA | 32.1 | 76.3 | 44.5 |
+| CDIM (ours) | 36.9 | 79.8 | 48.2 |
 
 
 ## Citation 
 
 ```bibtex
-@inproceedings{maharana2025batclip,
-  title={BATCLIP: Bimodal Online Test-Time Adaptation for CLIP},
-  author={Maharana, Sarthak Kumar and Zhang, Baoming and Karlinsky, Leonid and Feris, Rogerio and Guo, Yunhui},
-  journal={International Conference on Computer Vision (ICCV)},
-  year={2025}
+@inproceedings{kim2026cdim,
+  title={Bridging CLIP with DINO: Cross-Modal Information Maximization for Online Test-Time Adaptation},
+  author={Kim, Taehoon and Hwang, Wonjun and Cho, Hyunsouk},
+  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  year={2026}
 }
+```
 
+## Acknowledgements
+This codebase builds on [test-time-adaptation](https://github.com/mariodoebler/test-time-adaptation), [BATCLIP](https://github.com/sarthaxxxxx/BATCLIP), [TENT](https://github.com/DequanWang/tent), [RobustBench](https://github.com/RobustBench/robustbench), [OpenCLIP](https://github.com/mlfoundations/open_clip) and [DINOv2](https://github.com/facebookresearch/dinov2).
 
-
-
+## License
+Released under the MIT License (see `LICENSE`). Portions derive from the repositories above, which are also MIT-licensed.
