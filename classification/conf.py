@@ -29,7 +29,7 @@ cfg = _C
 _C.SETTING = "reset_each_shift"
 
 # Data directory
-_C.DATA_DIR = "/mnt/data01/Mint/data/corruption/"
+_C.DATA_DIR = "./data"
 
 # Weight directory
 _C.CKPT_DIR = "./ckpt"
