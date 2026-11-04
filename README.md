@@ -9,7 +9,7 @@
 <br>
 NeurIPS 2026
 
-✍🏻 [Paper](https://arxiv.org/abs/2611.04489) 🔗 [Project](https://b1uec1oud.github.io/CDIM/cdim_project.html)
+✍🏻 [Paper](https://arxiv.org/abs/2611.04489) 🔗 [Project](https://b1uec1oud.github.io/CDIM/index.html)
 </div>
 
 
