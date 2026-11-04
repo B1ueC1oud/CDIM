@@ -25,5 +25,5 @@ __all__ = [
     'Source', 'BNTest', 'BNAlpha', 'BNEMA', 'TTAug',
     'CoTTA', 'RMT', 'SANTA', 'RoTTA', 'AdaContrast', 'GTTA',
     'LAME', 'MEMO', 'Tent', 'EATA', 'SAR', 'RPL', 'ROID',
-    'CMF', 'DeYO', 'VTE', 'TPT', 'OURS'
+    'CMF', 'DeYO', 'VTE', 'TPT', 'BATCLIP', 'OURS'
 ]

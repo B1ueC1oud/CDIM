@@ -52,6 +52,7 @@ class CosineClassifier(nn.Module):
         return cosine * self.scale
 
 class ZeroShotDINOv2_Supervised(nn.Module):
+    # frozen DINOv2 feature extractor; the cosine head is unused by CDIM
     def __init__(self, cfg, model, processor, device):
         super().__init__()
         self.cfg = cfg
@@ -59,7 +60,6 @@ class ZeroShotDINOv2_Supervised(nn.Module):
         self.processor = processor
         self.num_classes = len(get_class_names(cfg.CORRUPTION.DATASET))
 
-        # 1. DINOv2 Backbone (Freeze)
         self.model = model
         for param in self.model.parameters():
             param.requires_grad = False
@@ -76,14 +76,14 @@ class ZeroShotDINOv2_Supervised(nn.Module):
         inputs = self.processor(images=pil_images, return_tensors="pt").to(self.device)
 
         with torch.no_grad():
-            img_features_pre = self.model(**inputs).last_hidden_state[:, 0, :]
+            img_features_pre = self.model(**inputs).last_hidden_state[:, 0, :]  # CLS token
 
         logits_per_image = self.classifier(img_features_pre)
 
         if return_features:
             img_features_norm = F.normalize(img_features_pre, p=2, dim=1)
-
-            return logits_per_image, img_features_norm, self.empty_text_feature, img_features_pre, self.empty_text_feature,self.empty_text_feature
+            return (logits_per_image, img_features_norm, self.empty_text_feature,
+                    img_features_pre, self.empty_text_feature)
 
         return logits_per_image
 
@@ -375,7 +375,7 @@ class ZeroShotCLIP(nn.Module):
             except NameError:
                 prompt_templates = eval("imagenet_templates")
 
-        with torch.no_grad():
+        with torch.no_grad():  # text prototypes of the K class prompts
             all_texts = []
             self.text_features = []
             self.text_pre_features = []
@@ -416,101 +416,9 @@ class ZeroShotCLIP(nn.Module):
 
         logits_per_image = self.logit_scale.exp() * img_features @ text_features.T
 
-
         if return_features:
-            return logits_per_image, img_features, text_features, img_pre_features, text_pre_features,self.logit_scale
+            return logits_per_image, img_features, text_features, img_pre_features, text_pre_features
         return logits_per_image
-
-# class ZeroShotCLIP(nn.Module):
-#     def __init__(self, cfg, model, device, normalize):
-#         super().__init__()
-#         self.cfg = cfg
-#         self.model = model
-#         self.device = device
-#         self.normalize = normalize
-#         self.prompt_mode = cfg.CLIP.PROMPT_MODE
-#         self.freeze_text_encoder = cfg.CLIP.FREEZE_TEXT_ENCODER
-#         self.class_names = get_class_names(cfg.CORRUPTION.DATASET)
-#         self.tokenize = get_tokenizer(cfg.MODEL.ARCH)
-#         self.logit_scale = self.model.logit_scale.data
-#
-#         assert self.prompt_mode in ["custom", "ensemble", "cupl", "all_prompts"]
-#
-#         # get the prompt templates
-#         prompt_templates = cfg.CLIP.PROMPT_TEMPLATE
-#         if self.prompt_mode in ["ensemble", "all_prompts"]:
-#             try:
-#                 prompt_templates = eval(f"{cfg.CORRUPTION.DATASET.split('_')[0]}_templates")
-#             except NameError:
-#                 logger.warning(f"Could not find dataset specific prompt templates! Using ImageNet prompt templates!")
-#                 prompt_templates = eval("imagenet_templates")
-#             logger.info(f"Using the following prompt templates: {prompt_templates}")
-#
-#         if self.prompt_mode not in ["custom", "ensemble"]:
-#             # load CuPL prompts
-#             with open(cfg.CLIP.PROMPT_PATH) as f:
-#                 gpt3_prompts = json.load(f)
-#             logger.info(f"Successfully restored CuPL prompts from '{cfg.CLIP.PROMPT_PATH}'")
-#
-#         # extract the text features for faster inference
-#         with torch.no_grad():
-#             all_texts = []
-#             self.text_features = []
-#             self.text_pre_features = []
-#             for c_name in self.class_names:
-#                 texts = [template.format(c_name) for template in prompt_templates] if self.prompt_mode != "cupl" else []
-#                 if self.prompt_mode in ["cupl", "all_prompts"]:
-#                     texts += [t for t in gpt3_prompts[c_name]]
-#
-#                 all_texts += texts
-#                 texts = self.tokenize(texts).to(self.device)
-#                 class_embeddings = model.encode_text(texts)
-#                 self.text_pre_features.append(class_embeddings)
-#                 class_embeddings = class_embeddings / class_embeddings.norm(dim=-1, keepdim=True)
-#                 class_embedding = class_embeddings.mean(dim=0)
-#                 class_embedding = class_embedding / class_embedding.norm()
-#                 self.text_features.append(class_embedding)
-#             self.text_pre_features = torch.stack(self.text_pre_features, dim=0).to(self.device)
-#             self.text_features = torch.stack(self.text_features, dim=0).to(self.device)
-#             self.tokenized_texts_all = self.tokenize(all_texts).to(self.device)
-#
-#         # prevents test-time adaptation methods from unfreezing parameters in the text encoder
-#         if self.freeze_text_encoder:
-#             self.model.transformer = None
-#
-#     @property
-#     def dtype(self):
-#         return next(self.model.visual.parameters()).dtype
-#
-#     def forward(self, imgs_test, return_features=False):
-#         # normalize the input images
-#         imgs_test = self.normalize(imgs_test.type(self.dtype))
-#
-#         if self.freeze_text_encoder or self.cfg.MODEL.ADAPTATION == "source" or "norm" in self.cfg.MODEL.ADAPTATION:
-#             # get and normalize the image features
-#             img_pre_features = self.model.encode_image(imgs_test.half())
-#             # img_pre_features = self.model.encode_image(imgs_test)
-#             img_features = img_pre_features / img_pre_features.norm(dim=1, keepdim=True)
-#
-#             # use pre-extracted text features since no text encoder updates are performed
-#             text_pre_features = self.text_pre_features.squeeze(1)
-#             text_features = self.text_features
-#         else:
-#             # img_features, text_features, _ = self.model(imgs_test, self.tokenized_texts_all)
-#             img_pre_features = self.model.encode_image(imgs_test)
-#             img_features = img_pre_features / img_pre_features.norm(dim=1, keepdim=True)
-#
-#             text_pre_features = self.model.encode_text(self.tokenized_texts_all)
-#             text_features = text_pre_features / text_pre_features.norm(dim=1, keepdim=True)
-#
-#         # cosine similarity as logits
-#         logits_per_image = self.logit_scale.exp() * img_features @ text_features.T
-#
-#         if return_features:
-#             return logits_per_image, img_features, text_features, img_pre_features, text_pre_features
-#         else:
-#             return logits_per_image
-
 
 def get_model(cfg, num_classes: int, device: Union[str, torch.device]):
     """

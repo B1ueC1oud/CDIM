@@ -26,7 +26,7 @@ cfg = _C
 # ---------------------------------- Misc options --------------------------- #
 
 # Setting - see README.md for more information
-_C.SETTING = "reset_each_shift"
+_C.SETTING = "reset_each_shift" 
 
 # Data directory
 _C.DATA_DIR = "./data"
@@ -60,18 +60,18 @@ _C.MIXED_PRECISION = False
 # Optional description of a config
 _C.DESC = ""
 
-# # Config destination (in SAVE_DIR)
-# _C.CFG_DEST = "cfg.yaml"
 
-
-# ----------------------------- Multi-Model options ------------------------- #
+# ----------------------------- CDIM options -------------------------------- #
 _C.MULTI = CfgNode()
-_C.MULTI.MODELS = ['ViT-B-32', 'facebook/dinov2-base']
-_C.MULTI.FUSION_TYPE = 'logits'
-_C.MULTI.DESC = 'None'
+_C.MULTI.MODELS = ['ViT-B-16', 'facebook/dinov2-base']  # [CLIP, DINOv2]
+
+_C.CDIM = CfgNode()
+_C.CDIM.TAU_D_INV = 20.0  # inverse temperature of the DINO branch
+_C.CDIM.RHO = 0.05        # discard ratio of the confidence gate
+_C.CDIM.ALPHA = 0.9       # EMA momentum of the online logit adjustment
 
 _C.LOSS = CfgNode()
-_C.LOSS.DESC = 'None'
+_C.LOSS.DESC = 'None'     # tag used in output_log file name
 
 
 # ----------------------------- Model options ------------------------------- #

@@ -1,7 +1,6 @@
 import os
 import torch
 import logging
-import random
 import numpy as np
 import methods
 
@@ -32,7 +31,7 @@ def evaluate(description):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     num_classes = get_num_classes(dataset_name=cfg.CORRUPTION.DATASET)
 
-    # Prepare multi-model test-time adaptation
+    # CLIP + DINOv2
     base_model, model_preprocess = get_multi_model(cfg, num_classes, device)
     base_model.model_preprocess = model_preprocess
 
@@ -43,9 +42,8 @@ def evaluate(description):
     model = ADAPTATION_REGISTRY.get(cfg.MODEL.ADAPTATION)(cfg=cfg, model=base_model, num_classes=num_classes)
     logger.info(f"Successfully prepared test-time adaptation method: {cfg.MODEL.ADAPTATION}")
 
-    # Get the test sequence containing the corruptions or domain names
+    # domain sequence
     if cfg.CORRUPTION.DATASET == "domainnet126":
-        # Extract the domain sequence for a specific checkpoint
         domain_sequence = ckpt_path_to_domain_seq(ckpt_path=cfg.MODEL.CKPT_PATH)
     elif cfg.CORRUPTION.DATASET in ["imagenet_d", "imagenet_d109"] and not cfg.CORRUPTION.TYPE[0]:
         domain_sequence = ["clipart", "infograph", "painting", "real", "sketch"]
@@ -53,10 +51,8 @@ def evaluate(description):
         domain_sequence = cfg.CORRUPTION.TYPE
     logger.info(f"Using {cfg.CORRUPTION.DATASET} with the following domain sequence: {domain_sequence}")
 
-    # Prevent iterating multiple times over the same data in the mixed_domains setting
     domain_seq_loop = ["mixed"] if "mixed_domains" in cfg.SETTING else domain_sequence
 
-    # Setup the severities for the gradual setting
     if "gradual" in cfg.SETTING and cfg.CORRUPTION.DATASET in ["cifar10_c", "cifar100_c", "imagenet_c"] and len(
             cfg.CORRUPTION.SEVERITY) == 1:
         severities = [1, 2, 3, 4, 5, 4, 3, 2, 1]
@@ -68,7 +64,7 @@ def evaluate(description):
     errs_5 = []
     domain_dict = {}
 
-    # Start evaluation
+    # evaluation loop
     for i_dom, domain_name in enumerate(domain_seq_loop):
         if i_dom == 0 or "reset_each_shift" in cfg.SETTING:
             try:
@@ -91,7 +87,7 @@ def evaluate(description):
                 severity=severity,
                 num_examples=cfg.CORRUPTION.NUM_EX,
                 rng_seed=cfg.RNG_SEED,
-                use_clip=(cfg.MODEL.USE_CLIP or cfg.MODEL.USE_BLIP),
+                use_clip=cfg.MODEL.USE_CLIP,
                 n_views=cfg.TEST.N_AUGMENTATIONS,
                 delta_dirichlet=cfg.TEST.DELTA_DIRICHLET,
                 batch_size=cfg.TEST.BATCH_SIZE,
@@ -100,10 +96,8 @@ def evaluate(description):
             )
 
             if i_dom == 0:
-                # Note that the input normalization is done inside of the model
                 logger.info(f"Using the following data transformation:\n{test_data_loader.dataset.transform}")
 
-            # Evaluate the model
             acc, domain_dict, num_samples = get_accuracy(
                 model,
                 data_loader=test_data_loader,
@@ -120,7 +114,6 @@ def evaluate(description):
             if severity == 5 and domain_name != "none":
                 errs_5.append(err)
 
-            # Log error rates
             os.makedirs("output_log", exist_ok=True)
             store_name = f"output_log/error_rate_log{cfg.LOSS.DESC}.txt"
             with open(store_name, "a") as log_f:
@@ -129,7 +122,6 @@ def evaluate(description):
             logger.info(
                 f"{cfg.CORRUPTION.DATASET} error % [{domain_name}{severity}][#samples={num_samples}]: {err:.2%}")
 
-    # Log final metrics
     if len(errs_5) > 0:
         logger.info(f"mean error: {np.mean(errs):.2%}, mean error at 5: {np.mean(errs_5):.2%}")
     else:
@@ -138,7 +130,6 @@ def evaluate(description):
     logger.info(f"task description: {cfg.LOSS.DESC}")
 
     if "mixed_domains" in cfg.SETTING and len(domain_dict.values()) > 0:
-        # Print detailed results for each domain
         eval_domain_dict(domain_dict, domain_seq=domain_sequence)
 
     if cfg.TEST.DEBUG:

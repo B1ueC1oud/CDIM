@@ -1,144 +1,105 @@
-import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
 from methods.base import TTAMethod
 from utils.registry import ADAPTATION_REGISTRY
 
 
-def zero_shot_dino_ensemble(feat_clip, feat_dino, text_features, logitscale=None):
-    with torch.no_grad():
-        C = feat_clip.detach()
-        C = C / C.norm(dim=1, keepdim=True)
-        D = feat_dino.detach()
-        D = D / D.norm(dim=1, keepdim=True)
-        Tex = text_features.detach()
-        Tex = Tex / Tex.norm(dim=1, keepdim=True)
+@torch.no_grad()
+def dino_logits(feat_clip, feat_dino, text_feat, tau_inv):
+    # Eq. (1)-(2): cross-covariance text prototypes and DINO logits
+    C = F.normalize(feat_clip, dim=1)
+    D = F.normalize(feat_dino, dim=1)
+    T = F.normalize(text_feat.detach(), dim=1)
+    M = C.t() @ D / C.size(0)
+    T_dino = F.normalize(M.t() @ T.t(), dim=0)
+    return tau_inv * (D @ T_dino)
 
-        M = torch.mm(C.t(), D) / C.size(0)
-        T_DINO = M.T @ Tex.T
-        T_DINO = T_DINO / T_DINO.norm(dim=0, keepdim=True)
-        logits_dino = (D @ T_DINO) * logitscale
 
-    return logits_dino.detach()
+def confidence_gate(logits, rho):
+    # Eq. (4)-(5): drop the k = max(1, floor(rho * B)) largest E_i
+    E = -torch.logsumexp(logits, dim=1)
+    k = max(1, int(E.size(0) * rho))
+    thr = torch.topk(E, k)[0][-1]
+    return (E < thr).float()
+
 
 class OnlineLogitAdjustment(nn.Module):
-
-    def __init__(self, num_classes=1000, alpha=0.9):
+    # Eq. (8)-(9)
+    def __init__(self, num_classes, alpha):
         super().__init__()
         self.alpha = alpha
+        self.register_buffer("prior", torch.ones(num_classes) / num_classes)
 
-        # init(\bar{\pi}_c^{(0)} = 1/K, UNIFORM)
-        self.register_buffer('ema_target_prior', torch.ones(num_classes) / num_classes)
+    @torch.no_grad()
+    def forward(self, logits):
+        self.prior = self.prior.to(logits.device)
+        batch_prior = F.softmax(logits, dim=1).mean(dim=0)
+        self.prior = self.alpha * self.prior + (1 - self.alpha) * batch_prior
+        return logits - torch.log(self.prior + 1e-8).unsqueeze(0)
 
-    def adjust_logits(self, logits, device):
-        self.ema_target_prior = self.ema_target_prior.to(device)
-        probs = F.softmax(logits, dim=1)
-
-        # 1.  (\hat{\pi}_c^{(t)})
-        batch_prior = probs.mean(dim=0)
-
-        # 2. EMA (\bar{\pi}_c^{(t)} = \alpha * \bar{\pi}_c^{(t-1)} + (1-\alpha) * \hat{\pi}_c^{(t)})
-        self.ema_target_prior = self.alpha * self.ema_target_prior + (1 - self.alpha) * batch_prior
-
-        # 3. Logit Adjustment (z_adj = z_ens - \log \bar{\pi}_c^{(t)})
-        adjustment_term = torch.log(self.ema_target_prior + 1e-8)
-        adjusted_logits = logits - adjustment_term.unsqueeze(0)
-
-        return adjusted_logits
-
-
-def adaptive_confidence_gate(logits, discard_ratio=0.1):
-
-    uncertainty_scores = -torch.logsumexp(logits, dim=1)
-
-    k = max(1, int(len(uncertainty_scores) * discard_ratio))
-    adaptive_threshold = torch.topk(uncertainty_scores, k)[0][-1]
-
-    reliable_mask = (uncertainty_scores < adaptive_threshold).float()
-
-    return reliable_mask
 
 @ADAPTATION_REGISTRY.register()
 class OURS(TTAMethod):
     def __init__(self, cfg, model, num_classes):
         super().__init__(cfg, model, num_classes)
-        self.use_scaler = True
-        self.scaler = torch.cuda.amp.GradScaler(init_scale=1000) if self.use_scaler else None
-        self.num_classes = num_classes
-
-        self.label_adapter = OnlineLogitAdjustment(num_classes=self.num_classes)
+        self.scaler = torch.cuda.amp.GradScaler(init_scale=1000)
+        self.tau_inv = cfg.CDIM.TAU_D_INV
+        self.rho = cfg.CDIM.RHO
+        self.ola = OnlineLogitAdjustment(num_classes, cfg.CDIM.ALPHA)
 
     def configure_model(self):
+        # norm-layer affine parameters of CLIP (models.0) are trainable
         self.model.eval()
-        for param in self.model.parameters():
-            param.requires_grad = False
-
+        self.model.requires_grad_(False)
         for nm, m in self.model.named_modules():
-            if "models.0" in nm:
-                if isinstance(m, (nn.LayerNorm, nn.BatchNorm1d, nn.GroupNorm)):
-                    m.train()
-                    for param in m.parameters():
-                        param.requires_grad = True
-                elif isinstance(m, nn.BatchNorm2d):
-                    m.train()
-                    for param in m.parameters():
-                        param.requires_grad = True
-                    m.track_running_stats = False
-                    m.running_mean = None
-                    m.running_var = None
-
-    @torch.enable_grad()
-    def forward_and_adapt(self, x):
-        imgs_test = x[0]
-
-        if self.use_scaler:
-            with torch.cuda.amp.autocast():
-                outputs = self.model(imgs_test, return_features=True)
-        else:
-            outputs = self.model(imgs_test, return_features=True)
-
-        logits, img_features, text_features, img_pre_features, text_pre_features, model_img_pre_list, model_txt_list, model_logits_list, clip_logit_scale = outputs
-        loss = 0
-        feat_clip = model_img_pre_list[0].float()
-        feat_dino = model_img_pre_list[1].float()
-        logits_clip_raw = model_logits_list[0].float()
-
-        new_dino_logit_safe = zero_shot_dino_ensemble(feat_clip, feat_dino, model_txt_list[0], 20.0)
-        ensemble_logits = (0.5 * logits_clip_raw) + (0.5 * new_dino_logit_safe)
-
-        id_mask = adaptive_confidence_gate(ensemble_logits, discard_ratio=0.05)
-
-        p_fused = F.softmax(ensemble_logits, dim=1)
-        sample_entropy = -torch.sum(p_fused * torch.log(p_fused + 1e-8), dim=1)
-        valid_count = id_mask.sum() + 1e-8
-        masked_ent_cond = (sample_entropy * id_mask).sum() / valid_count
-        p_mean = p_fused.mean(dim=0)
-        ent_marg = torch.sum(p_mean * torch.log(p_mean + 1e-8))
-
-        loss_fused_ts_im_masked = masked_ent_cond + ent_marg
-
-        total_loss = (1.0 * loss_fused_ts_im_masked)
-        loss += total_loss
-
-        final_adjusted_logits = self.label_adapter.adjust_logits(ensemble_logits, device=ensemble_logits.device)
-
-        self.optimizer.zero_grad()
-        if self.use_scaler:
-            self.scaler.scale(loss).backward()
-            self.scaler.step(self.optimizer)
-            self.scaler.update()
-        else:
-            loss.backward()
-            self.optimizer.step()
-
-        return final_adjusted_logits.detach()
+            if "models.0" not in nm:
+                continue
+            if isinstance(m, (nn.LayerNorm, nn.BatchNorm1d, nn.GroupNorm)):
+                m.train()
+                m.requires_grad_(True)
+            elif isinstance(m, nn.BatchNorm2d):
+                m.train()
+                m.requires_grad_(True)
+                m.track_running_stats = False
+                m.running_mean = None
+                m.running_var = None
 
     def collect_params(self):
-        params = []
-        names = []
+        params, names = [], []
         for nm, p in self.model.named_parameters():
             if p.requires_grad:
                 params.append(p)
                 names.append(nm)
         return params, names
+
+    @torch.enable_grad()
+    def forward_and_adapt(self, x):
+        with torch.cuda.amp.autocast():
+            outputs = self.model(x[0], return_features=True)
+        _, _, _, _, _, img_pre_list, txt_list, logits_list = outputs
+        feat_clip, feat_dino = img_pre_list[0].float(), img_pre_list[1].float()
+
+        # Eq. (2)-(3): logit ensemble
+        z_clip = logits_list[0].float()
+        z_dino = dino_logits(feat_clip, feat_dino, txt_list[0], self.tau_inv)
+        z_ens = 0.5 * (z_clip + z_dino)
+
+        # Eq. (4)-(6): gated information maximization
+        gate = confidence_gate(z_ens, self.rho)
+        p = F.softmax(z_ens, dim=1)
+        ent = -torch.sum(p * torch.log(p + 1e-8), dim=1)
+        cond = (ent * gate).sum() / (gate.sum() + 1e-8)
+        p_bar = p.mean(dim=0)
+        neg_marg = torch.sum(p_bar * torch.log(p_bar + 1e-8))
+        loss = cond + neg_marg
+
+        # Eq. (7)-(9): online logit adjustment
+        z_adj = self.ola(z_ens.detach())
+
+        self.optimizer.zero_grad()
+        self.scaler.scale(loss).backward()
+        self.scaler.step(self.optimizer)
+        self.scaler.update()
+        return z_adj

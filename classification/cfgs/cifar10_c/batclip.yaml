@@ -1,5 +1,5 @@
 CORRUPTION:
-  DATASET: cifar100_c
+  DATASET: cifar10_c
   SEVERITY:
     - 5
   TYPE:
@@ -19,14 +19,14 @@ CORRUPTION:
     - pixelate
     - jpeg_compression
 MODEL:
-  ADAPTATION: ours
+  ADAPTATION: BATCLIP
   ARCH: ViT-B-16
   WEIGHTS: openai
   USE_CLIP: True
   EPISODIC: False
 OPTIM:
-  LR: 5e-4
-  METHOD: Adam # best 5e-4, Adam, ViT-B-16, 32
+  LR: 1e-3
+  METHOD: AdamW  #1e-3, AdamW for vit-b16, 32
   STEPS: 1
   BETA: 0.9
   WD: 0.01

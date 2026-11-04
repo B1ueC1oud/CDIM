@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+output/
+output_log/
+ckpt/
+data/
+.DS_Store
