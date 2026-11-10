@@ -2,6 +2,7 @@
 
 ## $\texttt{Bridging CLIP with DINO}$: Cross-Modal Information Maximization <br> for Online Test-Time Adaptation
 
+**Official code for CDIM**, an online test-time adaptation (TTA) method that breaks the confirmation-bias loop in CLIP using a frozen DINOv2 backbone, gated information maximization, and online logit adjustment. Accepted at **NeurIPS 2026**.
 
 [Taehoon Kim<sup>1</sup>](https://github.com/B1ueC1oud), [Wonjun Hwang<sup>1</sup>](https://scholar.google.com/citations?user=-I8AfBAAAAAJ&hl=ko), [Hyunsouk Cho<sup>2</sup>]()
 <br>
@@ -12,6 +13,16 @@ NeurIPS 2026
 ✍🏻 [Paper](https://arxiv.org/abs/2611.04489) 🔗 [Project](https://b1uec1oud.github.io/CDIM/index.html)
 </div>
 
+<div class="columns is-centered has-text-centered" style="margin-top: 2rem;">
+        <div class="column is-10-desktop is-full-mobile">
+          <figure class="image">
+                  <!-- static/images 폴더에 넣은 gif 파일명을 src에 입력하세요 -->
+                  <img src="static/images/CDIM_method_gif.gif" alt="CDIM Demo Animation" style="border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 100%; height: auto;">
+                </figure>
+                <!-- (선택) GIF 아래에 짧은 캡션을 넣고 싶다면 주석을 해제하세요 -->
+                <!-- <p class="is-size-6 has-text-grey" style="margin-top: 10px;">Visualization of online test-time adaptation using CDIM</p> -->
+            </div>
+          </div>
 
 ## Abstract 
 Vision-language models such as CLIP enable zero-shot classification from arbitrary class names, but under test-time corruptions, their visual encoder projects distorted features onto incorrect textual anchors with high confidence: a phenomenon we term modality bias. Standard entropy minimization reinforces these overconfident errors, which creates a confirmation-bias loop and collapses the predicted label distribution. We propose an online test-time adaptation (TTA) method that breaks this loop at three levels. At the representation level, a frozen self-supervised backbone (e.g., DINOv2) is combined with CLIP through a cross-covariance logit ensemble. CLIP text prototypes are projected into the feature space of this text-free backbone, so the self-supervised branch classifies native image features and is less affected by the text bias of CLIP. At the optimization level, a gated test-time information-maximization objective pairs per-sample sharpening with batch-level diversity, while an adaptive gate excludes unreliable samples from the gradient. At the prediction level, an online logit adjustment corrects the residual class-distribution skew. CDIM outperforms the compared CLIP-based online TTA baselines on ImageNet-C, CIFAR10-C, and CIFAR100-C, and remains competitive in continual and mixed-domain TTA. Extensive analyses and ablation studies verify the contribution of each of its components. 
