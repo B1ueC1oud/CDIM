@@ -16,7 +16,7 @@ NeurIPS 2026
 <div class="columns is-centered has-text-centered" style="margin-top: 2rem;">
         <div class="column is-10-desktop is-full-mobile">
           <figure class="image">
-                  <img src="assets/CDIM_method_gif.gif" alt="CDIM Demo Animation" style="border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 100%; height: auto;">
+                  <img src="assets/CDIM_method_gif_v2.gif" alt="CDIM Demo Animation" style="border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 100%; height: auto;">
                 </figure>
                 <!-- <p class="is-size-6 has-text-grey" style="margin-top: 10px;">Visualization of online test-time adaptation using CDIM</p> -->
             </div>
