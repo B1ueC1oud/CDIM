@@ -16,10 +16,8 @@ NeurIPS 2026
 <div class="columns is-centered has-text-centered" style="margin-top: 2rem;">
         <div class="column is-10-desktop is-full-mobile">
           <figure class="image">
-                  <!-- static/images 폴더에 넣은 gif 파일명을 src에 입력하세요 -->
-                  <img src="static/images/CDIM_method_gif.gif" alt="CDIM Demo Animation" style="border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 100%; height: auto;">
+                  <img src="assets/CDIM_method_gif.gif" alt="CDIM Demo Animation" style="border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 100%; height: auto;">
                 </figure>
-                <!-- (선택) GIF 아래에 짧은 캡션을 넣고 싶다면 주석을 해제하세요 -->
                 <!-- <p class="is-size-6 has-text-grey" style="margin-top: 10px;">Visualization of online test-time adaptation using CDIM</p> -->
             </div>
           </div>
@@ -124,11 +122,14 @@ Online TTA accuracy (%) with CLIP ViT-B/16 at severity 5, mean over 15 corruptio
 ## Citation 
 
 ```bibtex
-@inproceedings{kim2026cdim,
-  title={Bridging CLIP with DINO: Cross-Modal Information Maximization for Online Test-Time Adaptation},
-  author={Kim, Taehoon and Hwang, Wonjun and Cho, Hyunsouk},
-  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
-  year={2026}
+@misc{kim2026bridgingclipdinocrossmodal,
+      title={Bridging CLIP with DINO: Cross-Modal Information Maximization for Online Test-Time Adaptation}, 
+      author={Taehoon Kim and Wonjun Hwang and Hyunsouk Cho},
+      year={2026},
+      eprint={2611.04489},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2611.04489}, 
 }
 ```
 
